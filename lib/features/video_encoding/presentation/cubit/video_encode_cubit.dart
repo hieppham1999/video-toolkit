@@ -142,6 +142,11 @@ class VideoEncodeCubit extends BaseCubit<VideoEncodeState> {
         progress: const EncodeProgress(),
       ),
     );
+    _previewCubit.updateLiveContext(
+      file: file,
+      settings: settings,
+      percent: 0,
+    );
 
     final completer = Completer<bool>();
     _activeCompleter = completer;
