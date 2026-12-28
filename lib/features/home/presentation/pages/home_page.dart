@@ -40,7 +40,7 @@ class HomePage extends StatefulWidget {
   State<HomePage> createState() => _HomePageState();
 }
 
-class _HomePageState extends State<HomePage> {
+class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   final _importCubit = getIt<VideoImportCubit>();
   final _encodeCubit = getIt<VideoEncodeCubit>();
   final _presetCubit = getIt<PresetCubit>();
@@ -53,9 +53,84 @@ class _HomePageState extends State<HomePage> {
   DateTime? _batchStartedAt;
   String? _lastFailureLogPath;
 
+  PowerActionCountdownController? _activePowerCountdown;
+  QueueCompletionAction? _activePowerAction;
+  String? _activePowerLogPath;
+  bool _powerDialogShown = false;
+
   double _previewFraction = 0.6;
   static const _minFraction = 0.2;
   static const _maxFraction = 0.85;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    _clearActivePowerCountdown(cancel: true);
+    super.dispose();
+  }
+
+  bool get _isAppResumed =>
+      WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed;
+
+  bool get _isAppHidden => switch (WidgetsBinding.instance.lifecycleState) {
+    AppLifecycleState.hidden ||
+    AppLifecycleState.paused ||
+    AppLifecycleState.detached => true,
+    AppLifecycleState.resumed || AppLifecycleState.inactive || null => false,
+  };
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (!mounted) return;
+    if (state == AppLifecycleState.resumed ||
+        state == AppLifecycleState.inactive) {
+      _presentPendingPowerCountdownDialog();
+    }
+  }
+
+  void _presentPendingPowerCountdownDialog() {
+    final controller = _activePowerCountdown;
+    final action = _activePowerAction;
+    if (controller == null ||
+        action == null ||
+        controller.isCompleted ||
+        _powerDialogShown ||
+        !mounted) {
+      return;
+    }
+    _powerDialogShown = true;
+    unawaited(
+      showAppPowerActionCountdownDialog(
+        context: context,
+        action: action,
+        logPath: _activePowerLogPath,
+        controller: controller,
+      ),
+    );
+  }
+
+  void _clearActivePowerCountdown({required bool cancel}) {
+    final controller = _activePowerCountdown;
+    _activePowerCountdown = null;
+    _activePowerAction = null;
+    _activePowerLogPath = null;
+    _powerDialogShown = false;
+    if (controller != null) {
+      if (cancel) controller.cancel();
+      controller.dispose();
+    }
+  }
+
+  void _notifyIfNotResumed({required String title, required String message}) {
+    if (_isAppResumed) return;
+    unawaited(AppNotificationService.show(title: title, message: message));
+  }
 
   Future<void> _pickFiles() async {
     final result = await FilePicker.platform.pickFiles(
@@ -141,6 +216,7 @@ class _HomePageState extends State<HomePage> {
     final importState = _importCubit.currentData;
     if (importState.files.isEmpty) return;
 
+    _clearActivePowerCountdown(cancel: true);
     _batchStartedAt = DateTime.now();
     _lastFailureLogPath = null;
     _encodeCubit.startBatchEncode(
@@ -151,6 +227,7 @@ class _HomePageState extends State<HomePage> {
   }
 
   void _onStop() {
+    _clearActivePowerCountdown(cancel: true);
     setState(() {
       _queueCompletionAction = QueueCompletionAction.none;
       _batchStartedAt = null;
@@ -194,9 +271,14 @@ class _HomePageState extends State<HomePage> {
     BuildContext context,
     VideoEncodeState s, {
     String? logPath,
+    bool notifyIfNotResumed = false,
   }) {
     if (s.failures.isEmpty) return;
     final l10n = Languages.translate;
+    final summary = l10n.encodeErrorsSummary(s.failures.length);
+    if (notifyIfNotResumed) {
+      _notifyIfNotResumed(title: l10n.encodeErrorsTitle, message: summary);
+    }
     var details = s.failures
         .map((f) => '=== ${p.basename(f.filePath)} ===\n${f.message}')
         .join('\n\n');
@@ -206,7 +288,7 @@ class _HomePageState extends State<HomePage> {
     showAppErrorDialog(
       context: context,
       title: l10n.encodeErrorsTitle,
-      message: l10n.encodeErrorsSummary(s.failures.length),
+      message: summary,
       details: details,
     );
   }
@@ -351,6 +433,10 @@ class _HomePageState extends State<HomePage> {
       );
       if (!mounted || !context.mounted) return;
       final l10n = Languages.translate;
+      _notifyIfNotResumed(
+        title: l10n.failureLogUpdateFailedTitle,
+        message: l10n.failureLogUpdateFailedMessage,
+      );
       showAppErrorDialog(
         context: context,
         title: l10n.failureLogUpdateFailedTitle,
@@ -366,11 +452,34 @@ class _HomePageState extends State<HomePage> {
       return;
     }
 
-    final shouldExecute = await showAppPowerActionCountdownDialog(
-      context: context,
-      action: action,
-      logPath: logPath,
+    _clearActivePowerCountdown(cancel: true);
+    final controller = PowerActionCountdownController()..start();
+    _activePowerCountdown = controller;
+    _activePowerAction = action;
+    _activePowerLogPath = logPath;
+    _powerDialogShown = false;
+
+    final l10n = Languages.translate;
+    final countdownMessage = l10n.powerCountdownMessage(
+      queueCompletionActionLabel(action),
+      controller.remainingSeconds.value,
     );
+    _notifyIfNotResumed(
+      title: l10n.powerCountdownTitle,
+      message: logPath == null
+          ? countdownMessage
+          : '$countdownMessage\n${l10n.powerCountdownLogPath(logPath)}',
+    );
+    if (!_isAppHidden) {
+      _presentPendingPowerCountdownDialog();
+    }
+
+    final shouldExecute = await controller.result;
+    if (identical(_activePowerCountdown, controller)) {
+      _clearActivePowerCountdown(cancel: false);
+    } else {
+      controller.dispose();
+    }
     if (!mounted || !context.mounted) return;
 
     if (!shouldExecute) {
@@ -383,7 +492,10 @@ class _HomePageState extends State<HomePage> {
     } catch (error, stackTrace) {
       appLogger.e('System power action failed', error, stackTrace);
       if (!mounted || !context.mounted) return;
-      final l10n = Languages.translate;
+      _notifyIfNotResumed(
+        title: l10n.powerActionFailedTitle,
+        message: l10n.powerActionFailedMessage,
+      );
       showAppErrorDialog(
         context: context,
         title: l10n.powerActionFailedTitle,
@@ -401,7 +513,12 @@ class _HomePageState extends State<HomePage> {
     if (state.status == EncodeStatus.done) {
       _showEncodeCompleted(context, state);
     } else if (state.status == EncodeStatus.error) {
-      _showEncodeErrors(context, state, logPath: logPath);
+      _showEncodeErrors(
+        context,
+        state,
+        logPath: logPath,
+        notifyIfNotResumed: true,
+      );
     }
   }
 
@@ -410,11 +527,11 @@ class _HomePageState extends State<HomePage> {
     final title = l10n.encodeCompletedTitle;
     final message = l10n.encodeCompletedSummary(state.completedCount);
 
-    if (WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed) {
+    if (_isAppResumed) {
       showAppSuccessDialog(context: context, title: title, message: message);
       return;
     }
 
-    AppNotificationService.show(title: title, message: message);
+    unawaited(AppNotificationService.show(title: title, message: message));
   }
 }
