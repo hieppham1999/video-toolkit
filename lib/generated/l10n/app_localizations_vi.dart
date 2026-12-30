@@ -212,6 +212,11 @@ class AppLocalizationsVi extends AppLocalizations {
       'Output ProRes yêu cầu container MOV hoặc MKV.';
 
   @override
+  String preflightBitmapSubtitlesUnsupported(String codecs, String container) {
+    return 'Video nguồn có subtitle dạng ảnh ($codecs) không thể giữ trong $container. Chọn MKV để giữ các track này, hoặc bỏ chọn Giữ các track subtitle nguồn để xuất $container. Bạn vẫn có thể bật Nhúng timestamp subtitle.';
+  }
+
+  @override
   String get resolution => 'Độ phân giải';
 
   @override
@@ -317,6 +322,10 @@ class AppLocalizationsVi extends AppLocalizations {
   @override
   String get sourceSubtitlesMovWarning =>
       'MOV có thể làm mất cờ subtitle bắt buộc (forced). Chọn MP4 hoặc MKV nếu cần giữ cờ này.';
+
+  @override
+  String get sourceSubtitlesBitmapWarning =>
+      'MP4/MOV chỉ giữ được subtitle dạng chữ. Với subtitle dạng ảnh như PGS trong video MTS/AVCHD, hãy chọn MKV hoặc bỏ chọn giữ subtitle nguồn. Bạn vẫn có thể thêm timestamp subtitle.';
 
   @override
   String subtitleTracks(int count) {

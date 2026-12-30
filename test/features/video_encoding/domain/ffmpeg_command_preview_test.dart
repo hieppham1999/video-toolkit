@@ -38,18 +38,22 @@ void main() {
     expect(command, contains('<calculated>k'));
   });
 
-  test('preview combines source tracks and timestamp with separate codecs', () {
-    final command = buildFfmpegCommandPreview(
-      settings: const EncodeSettings(
-        outputExtension: OutputExtension.mkv,
-        preserveSourceSubtitles: true,
-        embedTimestampSubtitle: true,
-      ),
-      inputPath: 'input.mkv',
-      outputPath: 'output.mkv',
-    );
-    expect(command, contains('0:s?'));
-    expect(command, contains('-c:s copy -c:s:0 subrip'));
-    expect(command, contains('-disposition:s:0 0'));
-  });
+  test(
+    'preview copies MKV source tracks and the generated SRT without codec overrides',
+    () {
+      final command = buildFfmpegCommandPreview(
+        settings: const EncodeSettings(
+          outputExtension: OutputExtension.mkv,
+          preserveSourceSubtitles: true,
+          embedTimestampSubtitle: true,
+        ),
+        inputPath: 'input.mkv',
+        outputPath: 'output.mkv',
+      );
+      expect(command, contains('0:s?'));
+      expect(command, contains('-c:s copy'));
+      expect(command, isNot(contains('-c:s:0')));
+      expect(command, contains('-disposition:s:0 0'));
+    },
+  );
 }

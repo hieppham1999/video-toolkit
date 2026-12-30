@@ -11,6 +11,8 @@ import 'package:video_toolkit/features/video_encoding/data/models/output_directo
 import 'package:video_toolkit/features/video_encoding/data/repositories/video_encode_repository.dart';
 import 'package:video_toolkit/features/video_encoding/domain/output_path_resolver.dart';
 import 'package:video_toolkit/features/video_encoding/domain/encode_preflight_validator.dart';
+import 'package:video_toolkit/features/video_encoding/domain/source_subtitle_compatibility.dart';
+import 'package:video_toolkit/app/languages.dart';
 import 'package:video_toolkit/features/home/data/models/video_file.dart';
 import 'package:video_toolkit/features/home/presentation/cubit/preview_cubit.dart';
 import 'package:video_toolkit/features/video_metadata/data/datasources/exiftool_datasource.dart';
@@ -192,7 +194,12 @@ class VideoEncodeCubit extends BaseCubit<VideoEncodeState> {
             );
           },
           onError: (Object e) {
-            errorDetail = e.toString();
+            errorDetail = e is SourceSubtitleCompatibilityException
+                ? Languages.translate.preflightBitmapSubtitlesUnsupported(
+                    e.codecs,
+                    e.outputFormat,
+                  )
+                : e.toString();
             appLogger.e('Encode error for ${file.name}: $e');
             completer.complete(false);
           },

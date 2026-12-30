@@ -9,6 +9,7 @@ import 'package:video_toolkit/features/video_encoding/data/datasources/ffmpeg_da
 import 'package:video_toolkit/features/video_encoding/data/models/encode_progress.dart';
 import 'package:video_toolkit/features/video_encoding/data/models/encode_settings.dart';
 import 'package:video_toolkit/features/video_encoding/domain/timestamp_subtitle.dart';
+import 'package:video_toolkit/features/video_encoding/domain/source_subtitle_compatibility.dart';
 import 'package:video_toolkit/features/video_encoding/data/repositories/video_encode_repository.dart';
 import 'package:video_toolkit/features/video_metadata/data/datasources/ffprobe_datasource.dart';
 
@@ -47,6 +48,19 @@ class VideoEncodeRepositoryImpl implements VideoEncodeRepository {
       Object? failure;
       StackTrace? failureStackTrace;
       try {
+        // Preflight may have run before the imported video's metadata loaded.
+        // Probe here too so unsupported bitmap tracks never reach mov_text.
+        if (settings.preserveSourceSubtitles &&
+            (settings.outputExtension == OutputExtension.mp4 ||
+                settings.outputExtension == OutputExtension.mov)) {
+          final metadata = await _ffprobe.extract(inputPath);
+          if (cancelled) return;
+          final subtitleError = sourceSubtitleCompatibilityError(
+            settings,
+            metadata?.subtitleTracks,
+          );
+          if (subtitleError != null) throw subtitleError;
+        }
         String? timestampSubtitlePath;
         try {
           final timestampSubtitleEnabled =

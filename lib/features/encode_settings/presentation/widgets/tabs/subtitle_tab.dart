@@ -48,6 +48,12 @@ class SubtitleTab extends StatelessWidget {
             style: textStyle,
           ),
           if (controller.preserveSourceSubtitles &&
+              (controller.outputExtension == OutputExtension.mp4 ||
+                  controller.outputExtension == OutputExtension.mov)) ...[
+            const SizedBox(height: 10),
+            Text(l10n.sourceSubtitlesBitmapWarning, style: textStyle),
+          ],
+          if (controller.preserveSourceSubtitles &&
               controller.outputExtension == OutputExtension.mov) ...[
             const SizedBox(height: 10),
             Text(l10n.sourceSubtitlesMovWarning, style: textStyle),

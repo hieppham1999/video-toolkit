@@ -390,6 +390,8 @@ abstract class EncodeSettings with _$EncodeSettings {
       if (filterChain != null) ...['-vf', filterChain],
       if (frameRate != null) ...['-r', _formatFrameRate(frameRate!)],
       if (pixelFormat.value != null) ...['-pix_fmt', pixelFormat.value!],
+      // The generated timestamp input is already SubRip, so MKV can copy it
+      // along with source tracks. Use one codec option to avoid overrides.
       if (includeTimestampSubtitle || includeSourceSubtitles) ...[
         '-c:s',
         includeSourceSubtitles && outputExtension == OutputExtension.mkv
@@ -397,8 +399,6 @@ abstract class EncodeSettings with _$EncodeSettings {
             : _requireSubtitleValue(subtitleCodec),
       ],
       if (includeTimestampSubtitle) ...[
-        '-c:s:0',
-        _requireSubtitleValue(subtitleCodec),
         '-metadata:s:s:0',
         'title=timestamp',
         '-metadata:s:s:0',

@@ -458,6 +458,12 @@ abstract class AppLocalizations {
   /// **'ProRes output requires a MOV or MKV container.'**
   String get preflightIncompatibleProres;
 
+  /// No description provided for @preflightBitmapSubtitlesUnsupported.
+  ///
+  /// In en, this message translates to:
+  /// **'The source contains bitmap subtitle tracks ({codecs}) that cannot be kept in {container}. Choose MKV to keep them, or turn off Preserve source subtitle tracks to export {container}. The new timestamp subtitle can remain enabled.'**
+  String preflightBitmapSubtitlesUnsupported(String codecs, String container);
+
   /// No description provided for @resolution.
   ///
   /// In en, this message translates to:
@@ -661,6 +667,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'MOV may lose the forced subtitle flag. Use MP4 or MKV if this flag needs to be preserved.'**
   String get sourceSubtitlesMovWarning;
+
+  /// No description provided for @sourceSubtitlesBitmapWarning.
+  ///
+  /// In en, this message translates to:
+  /// **'MP4/MOV can keep text subtitles only. For bitmap subtitles such as PGS from MTS/AVCHD videos, choose MKV or turn off keeping source subtitle tracks. Timestamp subtitles can still be added.'**
+  String get sourceSubtitlesBitmapWarning;
 
   /// No description provided for @subtitleTracks.
   ///

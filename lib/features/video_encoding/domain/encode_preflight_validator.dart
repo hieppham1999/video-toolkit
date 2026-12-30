@@ -6,6 +6,7 @@ import 'package:video_toolkit/app/languages.dart';
 import 'package:video_toolkit/features/home/data/models/video_file.dart';
 import 'package:video_toolkit/features/video_encoding/data/models/encode_failure.dart';
 import 'package:video_toolkit/features/video_encoding/data/models/encode_settings.dart';
+import 'package:video_toolkit/features/video_encoding/domain/source_subtitle_compatibility.dart';
 
 /// Validates the complete batch before the first expensive encode starts.
 @lazySingleton
@@ -46,13 +47,31 @@ class EncodePreflightValidator {
         continue;
       }
 
+      final settings = settingsFor(file);
       final settingsError = _settingsError(
-        settingsFor(file),
+        settings,
         duration: file.metadata?.duration,
       );
       if (settingsError != null) {
         failures.add(
           EncodeFailure(filePath: file.path, message: settingsError),
+        );
+        continue;
+      }
+
+      final subtitleError = sourceSubtitleCompatibilityError(
+        settings,
+        file.metadata?.subtitleTracks,
+      );
+      if (subtitleError != null) {
+        failures.add(
+          EncodeFailure(
+            filePath: file.path,
+            message: l10n.preflightBitmapSubtitlesUnsupported(
+              subtitleError.codecs,
+              subtitleError.outputFormat,
+            ),
+          ),
         );
         continue;
       }

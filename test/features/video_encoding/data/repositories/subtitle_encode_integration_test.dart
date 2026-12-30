@@ -16,6 +16,8 @@ import 'package:video_toolkit/features/video_encoding/data/models/encode_progres
 import 'package:video_toolkit/features/video_encoding/data/models/encode_settings.dart';
 import 'package:video_toolkit/features/video_encoding/data/repositories/video_encode_repository_impl.dart';
 import 'package:video_toolkit/features/video_metadata/data/datasources/ffprobe_datasource.dart';
+import 'package:video_toolkit/features/video_metadata/data/models/video_metadata.dart';
+import 'package:video_toolkit/features/video_encoding/domain/source_subtitle_compatibility.dart';
 
 /// Opt in with --dart-define=RUN_FFMPEG_TESTS=true. Paths may be overridden
 /// with FFMPEG_PATH and FFPROBE_PATH for machines without the bundled tools.
@@ -47,7 +49,7 @@ void main() {
       final repository = VideoEncodeRepositoryImpl(
         ffmpeg,
         _UnusedFontResolver(),
-        FfprobeDatasource(runner),
+        _MetadataProbe(runner, null),
       );
       final output = p.join(temp.path, 'output.mp4');
       await expectLater(
@@ -75,6 +77,57 @@ void main() {
       expect(temp.listSync(), isEmpty);
     },
   );
+
+  for (final extension in [OutputExtension.mp4, OutputExtension.mov]) {
+    test(
+      'repository rejects PGS before invoking FFmpeg for $extension',
+      () async {
+        final temp = await Directory.systemTemp.createTemp(
+          'video-toolkit-pgs-',
+        );
+        addTearDown(() => temp.delete(recursive: true));
+        final runner = _Runner(ffprobe);
+        final ffmpeg = _FailingFfmpeg(runner);
+        final repository = VideoEncodeRepositoryImpl(
+          ffmpeg,
+          _UnusedFontResolver(),
+          _MetadataProbe(
+            runner,
+            const VideoMetadata(
+              subtitleTracks: [
+                SubtitleTrack(index: 2, codec: 'hdmv_pgs_subtitle'),
+              ],
+            ),
+          ),
+        );
+        await expectLater(
+          repository
+              .encode(
+                inputPath: '00207.MTS',
+                outputPath: p.join(temp.path, 'output.${extension.value}'),
+                totalDuration: const Duration(seconds: 48),
+                settings: EncodeSettings(
+                  outputExtension: extension,
+                  preserveSourceSubtitles: true,
+                  embedTimestampSubtitle: true,
+                ),
+              )
+              .drain<void>(),
+          throwsA(
+            isA<SourceSubtitleCompatibilityException>()
+                .having((error) => error.codecs, 'codecs', 'hdmv_pgs_subtitle')
+                .having(
+                  (error) => error.outputFormat,
+                  'output format',
+                  extension.value.toUpperCase(),
+                ),
+          ),
+        );
+        expect(ffmpeg.partialOutputWasWritten, isFalse);
+        expect(temp.listSync(), isEmpty);
+      },
+    );
+  }
 
   group('real FFmpeg subtitle encode', () {
     late Directory temp;
@@ -177,7 +230,10 @@ void main() {
               'hdmv_pgs_subtitle',
             ]);
           } else {
-            await expectLater(encode, throwsA(isA<ToolExecutionException>()));
+            await expectLater(
+              encode,
+              throwsA(isA<SourceSubtitleCompatibilityException>()),
+            );
             expect(await File(output).exists(), isFalse);
           }
           expect(
@@ -187,6 +243,26 @@ void main() {
             isEmpty,
           );
         }
+      },
+      skip: bitmapSample.isEmpty,
+    );
+
+    test(
+      'exports MP4 timestamp from a bitmap source when preservation is disabled',
+      () async {
+        final output = p.join(temp.path, 'bitmap-timestamp-only.mp4');
+        await repository
+            .encode(
+              inputPath: bitmapSample,
+              outputPath: output,
+              totalDuration: const Duration(milliseconds: 1200),
+              settings: const EncodeSettings(embedTimestampSubtitle: true),
+            )
+            .drain<void>();
+        final metadata = await FfprobeDatasource(runner).extract(output);
+        expect(metadata!.subtitleTracks, hasLength(1));
+        expect(metadata.subtitleTracks!.single.title, 'timestamp');
+        expect(metadata.subtitleTracks!.single.codec, 'mov_text');
       },
       skip: bitmapSample.isEmpty,
     );
@@ -323,6 +399,14 @@ class _UnusedFontResolver implements FontResolver {
   @override
   Future<String?> resolve(String? overlayFontFile) =>
       throw UnsupportedError('No overlays in this test');
+}
+
+class _MetadataProbe extends FfprobeDatasource {
+  _MetadataProbe(super.runner, this.metadata);
+  final VideoMetadata? metadata;
+
+  @override
+  Future<VideoMetadata?> extract(String filePath) async => metadata;
 }
 
 class _FailingFfmpeg extends FfmpegDatasource {

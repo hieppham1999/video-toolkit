@@ -213,6 +213,11 @@ class AppLocalizationsEn extends AppLocalizations {
       'ProRes output requires a MOV or MKV container.';
 
   @override
+  String preflightBitmapSubtitlesUnsupported(String codecs, String container) {
+    return 'The source contains bitmap subtitle tracks ($codecs) that cannot be kept in $container. Choose MKV to keep them, or turn off Preserve source subtitle tracks to export $container. The new timestamp subtitle can remain enabled.';
+  }
+
+  @override
   String get resolution => 'Resolution';
 
   @override
@@ -319,6 +324,10 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get sourceSubtitlesMovWarning =>
       'MOV may lose the forced subtitle flag. Use MP4 or MKV if this flag needs to be preserved.';
+
+  @override
+  String get sourceSubtitlesBitmapWarning =>
+      'MP4/MOV can keep text subtitles only. For bitmap subtitles such as PGS from MTS/AVCHD videos, choose MKV or turn off keeping source subtitle tracks. Timestamp subtitles can still be added.';
 
   @override
   String subtitleTracks(int count) {

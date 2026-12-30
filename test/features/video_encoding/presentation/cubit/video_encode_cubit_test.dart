@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:io';
 
+import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:get_it/get_it.dart';
 import 'package:logger/logger.dart';
@@ -9,6 +10,9 @@ import 'package:video_toolkit/core/cli/bundled_binary_resolver.dart';
 import 'package:video_toolkit/core/cli/cli_result.dart';
 import 'package:video_toolkit/core/cli/cli_tool_runner.dart';
 import 'package:video_toolkit/core/utils/app_logger.dart';
+import 'package:video_toolkit/core/navigation/app_navigator.dart';
+import 'package:video_toolkit/generated/l10n/app_localizations.dart';
+import 'package:video_toolkit/features/video_encoding/domain/source_subtitle_compatibility.dart';
 import 'package:video_toolkit/features/home/data/models/video_file.dart';
 import 'package:video_toolkit/features/home/presentation/cubit/preview_cubit.dart';
 import 'package:video_toolkit/features/video_encoding/data/datasources/ffmpeg_datasource.dart';
@@ -29,6 +33,59 @@ void main() {
   });
 
   tearDownAll(GetIt.I.reset);
+
+  testWidgets(
+    'localizes repository subtitle errors when import metadata is unavailable',
+    (tester) async {
+      await tester.pumpWidget(
+        MaterialApp(
+          navigatorKey: NavigatorKey.key,
+          locale: const Locale('vi'),
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: const SizedBox(),
+        ),
+      );
+      final temp = Directory.systemTemp.createTempSync(
+        'video-toolkit-subtitle-error-',
+      );
+      addTearDown(() => temp.deleteSync(recursive: true));
+      final runner = _FakeCliToolRunner();
+      final preview = PreviewCubit(
+        FfmpegDatasource(runner, BundledBinaryResolver()),
+      );
+      final cubit = VideoEncodeCubit(
+        _BitmapSubtitleFailureRepository(),
+        preview,
+        ExiftoolDatasource(runner),
+        _PassingPreflightValidator(),
+      );
+      addTearDown(cubit.close);
+      addTearDown(preview.close);
+      final file = _videoFile(p.join(temp.path, '00207.MTS'));
+      await tester.runAsync(
+        () => cubit.startBatchEncode(
+          files: [file],
+          globalSettings: const EncodeSettings(
+            preserveSourceSubtitles: true,
+            embedTimestampSubtitle: true,
+            copySourceMetadata: false,
+          ),
+          outputDirectory: OutputDirectorySettings(
+            mode: OutputDirectoryMode.custom,
+            customPath: temp.path,
+          ),
+        ),
+      );
+      expect(cubit.currentData.status, EncodeStatus.error);
+      final message = cubit.currentData.failures.single.message;
+      expect(message, contains('hdmv_pgs_subtitle'));
+      expect(message, contains('MP4'));
+      expect(message, contains('MKV'));
+      expect(message, contains('bỏ chọn'));
+      expect(message, isNot(contains('SourceSubtitleCompatibilityException')));
+    },
+  );
 
   test(
     'uses per-file output override and snapshots unique output paths',
@@ -216,6 +273,22 @@ class _FakeVideoEncodeRepository implements VideoEncodeRepository {
     outputPaths.add(outputPath);
     return const Stream<EncodeProgress>.empty();
   }
+}
+
+class _BitmapSubtitleFailureRepository extends _FakeVideoEncodeRepository {
+  @override
+  Stream<EncodeProgress> encode({
+    required String inputPath,
+    required String outputPath,
+    required EncodeSettings settings,
+    required Duration totalDuration,
+    DateTime? creationDate,
+  }) => Stream<EncodeProgress>.error(
+    const SourceSubtitleCompatibilityException(
+      outputFormat: 'MP4',
+      codecs: 'hdmv_pgs_subtitle',
+    ),
+  );
 }
 
 class _PassingPreflightValidator extends EncodePreflightValidator {

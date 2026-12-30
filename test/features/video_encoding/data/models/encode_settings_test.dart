@@ -236,12 +236,11 @@ void main() {
                 containsAllInOrder([
                   '-map',
                   '1:0',
-                  '-c:s:0',
-                  settings.timestampSubtitleCodec!,
                   '-metadata:s:s:0',
                   'title=timestamp',
                 ]),
               );
+              expect(args, isNot(contains('-c:s:0')));
               if (preserve) {
                 expect(args.indexOf('1:0'), lessThan(args.indexOf('0:s?')));
                 expect(args, containsAllInOrder(['-disposition:s:0', '0']));
